@@ -8,7 +8,6 @@ from db import DbClass
 
 URL = 'https://swapi.dev/api'
 
-
 async def get_person(session, person_id):
     try:
         response = await session.get(f'{URL}/people/{person_id}')
@@ -19,26 +18,30 @@ async def get_person(session, person_id):
         print(f"Error fetching person {person_id}: {e}")
         return None
 
-
 def format_none(request_list):
     return [task for task in request_list if task is not None]
 
-async def main(db_url):
-    db = DbClass(db_url)
+async def main():
+    PG_DSN = 'postgresql+asyncpg://admin:1234@127.0.0.1:5435/asyncio'
+    db = DbClass(PG_DSN)
+
+    # Создаем таблицы перед загрузкой данных
+    await db.init_db()
+
+    # Запускаем сессию и загружаем данные
     async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False)) as session:
         for person_id_chunk in more_itertools.chunked(range(1, 100), 10):
             tasks = [get_person(session, person_id) for person_id in person_id_chunk]
             results = await asyncio.gather(*tasks)
             data_to_db = format_none(results)
             if data_to_db:
-                db.upload_to_db(data_to_db)
+                await db.upload_to_db(data_to_db)
+
     # Закрываем соединение с базой
-    if hasattr(db, 'close'):
-        db.close()
+    await db.close()
 
 if __name__ == "__main__":
     start_time = time.time()
-    PG_DSN = 'postgresql://admin:1234@127.0.0.1:5435/asyncio'
-
-    asyncio.run(main(PG_DSN))
+    asyncio.run(main())
     print('working time', time.time() - start_time)
+
